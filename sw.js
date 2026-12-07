@@ -1,10 +1,11 @@
-const CACHE_NAME = 'spacecam-pro-v2';
+const CACHE_NAME = 'spacecam-pro-v3';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './assets/icon.svg',
   './css/styles.css',
+  './js/device-profiler.js',
   './js/analyzer.js',
   './js/filters.js',
   './js/camera.js',

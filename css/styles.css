@@ -1195,6 +1195,18 @@ html, body {
 .help-dialog ul { padding-left: 18px; margin: 0 0 16px; font-size: 13px; color: #cbd5e1; line-height: 1.5; }
 .help-dialog li { margin-bottom: 6px; }
 
+.device-dialog { max-width: 380px; }
+.dev-section-title { font-size: 11px; font-weight: 800; color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; margin: 10px 0 6px; }
+.dev-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.dev-cell { background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border); border-radius: 10px; padding: 7px 8px; }
+.dev-cell span { display: block; font-size: 10px; color: var(--muted); }
+.dev-cell b { display: block; font-size: 12px; color: #f8fafc; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dev-cell b.ok { color: var(--good); }
+.dev-cell b.sim { color: var(--accent-warm); }
+.dev-summary { font-size: 12px; color: #cbd5e1; background: rgba(93, 224, 255, 0.1); border: 1px solid rgba(93, 224, 255, 0.28); border-radius: 10px; padding: 8px 10px; margin: 10px 0 8px; line-height: 1.4; }
+.dev-tier-bar { display: flex; gap: 6px; }
+.dev-tier-bar .ratio-chip { flex: 1; text-align: center; }
+
 /* Toast */
 .toast {
   position: fixed;

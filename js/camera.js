@@ -39,7 +39,7 @@ export class CameraController {
     }
   }
 
-  async start(facingMode = this.facingMode) {
+  async start(facingMode = this.facingMode, idealW = 3840, idealH = 2160) {
     this.stop();
     this.demoMode = false;
     this.facingMode = facingMode;
@@ -48,13 +48,13 @@ export class CameraController {
       throw new Error('Tu navegador requiere HTTPS (o localhost) para usar la cámara.');
     }
 
-    // Request highest available resolution up to 4K+
+    // Request optimal resolution adapted to device resources (up to 4K+)
     const constraints = {
       audio: false,
       video: {
         facingMode: { ideal: facingMode },
-        width: { ideal: 3840 },
-        height: { ideal: 2160 }
+        width: { ideal: idealW },
+        height: { ideal: idealH }
       }
     };
 
@@ -219,6 +219,48 @@ export class CameraController {
       return this.video;
     }
     return null;
+  }
+
+  /**
+   * Captura nativa de alta resolución con ImageCapture.takePhoto() cuando el celular lo soporta.
+   * Devuelve un ImageBitmap a resolución completa del sensor (superior a un frame de video).
+   */
+  async takeNativePhoto() {
+    if (this.demoMode || !this.track || typeof window.ImageCapture !== 'function') {
+      return null;
+    }
+    try {
+      const ic = new window.ImageCapture(this.track);
+      const blob = await ic.takePhoto();
+      return await createImageBitmap(blob, { imageOrientation: 'from-image' });
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Horquillado HDR real por hardware (-1.0 EV, 0 EV, +1.0 EV) cuando el sensor soporta exposureCompensation
+   */
+  async captureHardwareHdrBracket(grabFrameFn, baseEv = 0, onStep = null) {
+    if (!this.track || !this.capabilities.exposureCompensation) return null;
+    const { min, max } = this.capabilities.exposureCompensation;
+    const offsets = [-1.0, 0, 1.0].map((d) => Math.max(min, Math.min(max, baseEv + d)));
+    const frames = [];
+
+    try {
+      for (let i = 0; i < offsets.length; i++) {
+        if (onStep) onStep(i + 1, offsets.length);
+        await this.track.applyConstraints({ advanced: [{ exposureCompensation: offsets[i] }] });
+        await new Promise((r) => setTimeout(r, 180));
+        const frame = grabFrameFn();
+        if (frame) frames.push(frame);
+      }
+      // Restaurar EV base
+      await this.track.applyConstraints({ advanced: [{ exposureCompensation: Math.max(min, Math.min(max, baseEv)) }] });
+      return frames.length === 3 ? frames : null;
+    } catch {
+      return null;
+    }
   }
 
   renderDemoFrame() {

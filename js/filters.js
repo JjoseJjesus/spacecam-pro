@@ -698,3 +698,44 @@ export function fuseHdrExposures(sourceCanvas, targetCanvas) {
   }
   ctx.putImageData(out, 0, 0);
 }
+
+/**
+ * Fusión HDR real de 3 tomas horquilladas por hardware (-1 EV, 0 EV, +1 EV)
+ * Usa ponderación tipo Mertens (buena exposición + saturación) para conservar luces y sombras reales.
+ */
+export function fuseRealHdrFrames(frameCanvases, targetCanvas) {
+  if (!frameCanvases || frameCanvases.length < 2) return;
+  const w = frameCanvases[0].width;
+  const h = frameCanvases[0].height;
+  targetCanvas.width = w;
+  targetCanvas.height = h;
+  const ctx = targetCanvas.getContext('2d', { willReadFrequently: true });
+
+  const datas = frameCanvases.map((c) => c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data);
+  const len = datas[0].length;
+  const out = ctx.createImageData(w, h);
+  const dst = out.data;
+
+  for (let i = 0; i < len; i += 4) {
+    let rSum = 0, gSum = 0, bSum = 0, wSum = 0;
+    for (let f = 0; f < datas.length; f++) {
+      const r = datas[f][i] / 255;
+      const g = datas[f][i + 1] / 255;
+      const b = datas[f][i + 2] / 255;
+      const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const wellExp = Math.exp(-Math.pow(luma - 0.5, 2) / 0.075);
+      const mean = (r + g + b) / 3;
+      const sat = Math.sqrt(((r - mean) ** 2 + (g - mean) ** 2 + (b - mean) ** 2) / 3);
+      const weight = wellExp * (0.7 + sat * 0.6) + 0.015;
+      rSum += r * weight;
+      gSum += g * weight;
+      bSum += b * weight;
+      wSum += weight;
+    }
+    dst[i] = clamp255((rSum / wSum) * 255);
+    dst[i + 1] = clamp255((gSum / wSum) * 255);
+    dst[i + 2] = clamp255((bSum / wSum) * 255);
+    dst[i + 3] = 255;
+  }
+  ctx.putImageData(out, 0, 0);
+}

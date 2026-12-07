@@ -56,6 +56,9 @@
           <input id="file-import" type="file" accept="image/*" hidden />
           <span>⤒</span>
         </label>
+        <button id="btn-device" class="icon-btn active" aria-label="Recursos y optimización del celular" title="Recursos del celular">
+          <span id="device-tier-badge" class="btn-text-badge">⚙ PRO</span>
+        </button>
         <button id="btn-help" class="icon-btn" aria-label="Ayuda y gestos" title="Ayuda">?</button>
       </div>
     </header>
@@ -419,6 +422,28 @@
       </div>
     </div>
   </div>
+
+  <!-- Device Resources & Optimization Dialog -->
+  <dialog id="device-dialog" class="help-dialog device-dialog">
+    <div class="help-head">
+      <img src="./assets/icon.svg" alt="" width="34" height="34" />
+      <div>
+        <h3>Recursos del Celular</h3>
+        <span id="dev-score-line" class="studio-meta">Evaluando hardware…</span>
+      </div>
+    </div>
+    <div id="dev-hw-grid" class="dev-grid"></div>
+    <div class="dev-section-title">Capacidades reales del sensor</div>
+    <div id="dev-sensor-grid" class="dev-grid"></div>
+    <p id="dev-tuning-summary" class="dev-summary"></p>
+    <div class="dev-tier-bar" id="dev-tier-bar">
+      <button type="button" class="ratio-chip active" data-tier="auto">Auto</button>
+      <button type="button" class="ratio-chip" data-tier="ultra">Ultra</button>
+      <button type="button" class="ratio-chip" data-tier="pro">Pro</button>
+      <button type="button" class="ratio-chip" data-tier="agile">Ágil</button>
+    </div>
+    <button id="btn-device-close" class="primary-btn" style="width:100%;margin-top:10px">Aplicar y cerrar</button>
+  </dialog>
 
   <!-- Help Dialog -->
   <dialog id="help-dialog" class="help-dialog">

@@ -3,6 +3,7 @@
  */
 
 import { CameraController } from './camera.js';
+import { DeviceProfiler } from './device-profiler.js';
 import { SceneAnalyzer, ENV_PRESETS, getPreset } from './analyzer.js';
 import {
   PRO_FILTERS,
@@ -10,7 +11,8 @@ import {
   buildLivePreviewFilter,
   renderEnhancedImage,
   stackFramesDenoise,
-  fuseHdrExposures
+  fuseHdrExposures,
+  fuseRealHdrFrames
 } from './filters.js';
 
 const $ = (id) => document.getElementById(id);
@@ -87,7 +89,10 @@ const reticleEvSlider = $('reticle-ev-slider');
 const reticleStatus = $('reticle-status');
 
 const camera = new CameraController(videoEl);
+const profiler = new DeviceProfiler();
 const analyzer = new SceneAnalyzer();
+
+let deviceReport = null;
 
 let lastAnalysisTs = 0;
 let lastThumbTs = 0;
@@ -340,7 +345,8 @@ function liveLoop(ts) {
   if (!srcW || !srcH) return;
 
   const rect = viewfinderEl.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dprCap = deviceReport?.tuning?.viewfinderDprCap || 1.5;
+  const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
   const targetW = Math.max(320, Math.round(rect.width * dpr));
   const targetH = Math.max(320, Math.round(rect.height * dpr));
 
@@ -382,8 +388,9 @@ function liveLoop(ts) {
     refreshFilterThumbnails($('filters-strip'), src);
   }
 
-  // Run computer-vision scene analyzer every ~440 ms
-  if (ts - lastAnalysisTs > 440) {
+  // Run computer-vision scene analyzer at optimal interval for this phone
+  const analysisInterval = deviceReport?.tuning?.analysisIntervalMs || 440;
+  if (ts - lastAnalysisTs > analysisInterval) {
     lastAnalysisTs = ts;
     const analysis = analyzer.analyze(src, state.focusX, state.focusY, state.photoMode);
     if (!analysis) return;
@@ -425,10 +432,8 @@ function liveLoop(ts) {
   }
 }
 
-// --- Frame Capture Helper (Full Resolution, Respecting Aspect & Mirroring) ---
-function grabFullFrame() {
-  const src = camera.getFrameSource();
-  if (!src) return null;
+// --- Frame Capture Helper (Full Resolution, Respecting Aspect, Mirroring & Device Max Px) ---
+function cropSourceToCanvas(src) {
   const srcW = src.videoWidth || src.width;
   const srcH = src.videoHeight || src.height;
   const digitalZoom = camera.capabilities.zoom ? 1 : Math.max(1, state.zoom);
@@ -446,18 +451,29 @@ function grabFullFrame() {
   const sx = Math.round((srcW - cropW) * 0.5);
   const sy = Math.round((srcH - cropH) * 0.5);
 
+  const maxPx = deviceReport?.tuning?.exportMaxPx || 3000;
+  const scale = Math.min(1, maxPx / Math.max(cropW, cropH));
+  const outW = Math.round(cropW * scale);
+  const outH = Math.round(cropH * scale);
+
   const c = document.createElement('canvas');
-  c.width = cropW;
-  c.height = cropH;
+  c.width = outW;
+  c.height = outH;
   const ctx = c.getContext('2d');
   ctx.save();
   if (camera.facingMode === 'user' && !camera.demoMode) {
-    ctx.translate(cropW, 0);
+    ctx.translate(outW, 0);
     ctx.scale(-1, 1);
   }
-  ctx.drawImage(src, sx, sy, cropW, cropH, 0, 0, cropW, cropH);
+  ctx.drawImage(src, sx, sy, cropW, cropH, 0, 0, outW, outH);
   ctx.restore();
   return c;
+}
+
+function grabFullFrame() {
+  const src = camera.getFrameSource();
+  if (!src) return null;
+  return cropSourceToCanvas(src);
 }
 
 async function capturePhoto() {
@@ -469,6 +485,12 @@ async function capturePhoto() {
 
   isCapturing = true;
   haptic(18);
+  const tuning = deviceReport?.tuning || {
+    useNativeTakePhoto: false,
+    useHardwareHdrBracketing: false,
+    nightStackFrames: 6,
+    burstFrames: 5
+  };
 
   // Shake alert in Night mode
   if (state.photoMode === 'night' && state.analysis?.isShaking) {
@@ -495,51 +517,80 @@ async function capturePhoto() {
   let rawCanvas = null;
 
   if (state.burst) {
-    // Burst mode: capture 5 frames and pick the sharpest!
+    // Burst mode adapted to device tier (3 / 5 / 6 frames)
+    const totalBurst = tuning.burstFrames;
     stackBox.classList.remove('hidden');
-    stackText.textContent = 'Ráfaga: eligiendo la foto más nítida…';
+    stackText.textContent = `Ráfaga (${totalBurst} tomas): eligiendo la más nítida…`;
     let bestCanvas = null;
     let bestSharp = -1;
-    for (let i = 0; i < 5; i++) {
-      stackBar.style.width = `${((i + 1) / 5) * 100}%`;
+    for (let i = 0; i < totalBurst; i++) {
+      stackBar.style.width = `${((i + 1) / totalBurst) * 100}%`;
       const frame = grabFullFrame();
       const score = analyzer.analyze(frame, state.focusX, state.focusY, state.photoMode)?.focusScore || 0;
       if (score >= bestSharp) {
         bestSharp = score;
         bestCanvas = frame;
       }
-      await new Promise((r) => setTimeout(r, 90));
+      await new Promise((r) => setTimeout(r, 85));
     }
     rawCanvas = bestCanvas;
     stackBox.classList.add('hidden');
     showToast(`Ráfaga lista (mejor nitidez: ${bestSharp}%)`);
   } else if (state.photoMode === 'night') {
-    // Night stacking: capture 8 frames and fuse with motion rejection
+    // Night stacking adapted to device tier (4 / 6 / 10 frames)
     stackBox.classList.remove('hidden');
-    const count = 8;
+    const count = tuning.nightStackFrames;
     const frames = [];
     for (let i = 0; i < count; i++) {
-      stackText.textContent = `Nocturna: apilando toma ${i + 1}/${count}…`;
+      stackText.textContent = `Nocturna (${deviceReport?.tierLabel || 'PRO'}): apilando ${i + 1}/${count}…`;
       stackBar.style.width = `${((i + 1) / count) * 100}%`;
       frames.push(grabFullFrame());
-      await new Promise((r) => setTimeout(r, 110));
+      await new Promise((r) => setTimeout(r, 100));
     }
     rawCanvas = document.createElement('canvas');
     stackFramesDenoise(frames, rawCanvas);
     stackBox.classList.add('hidden');
   } else if (state.photoMode === 'backlight' || state.hdr) {
-    // HDR 3-exposure simulated fusion
     stackBox.classList.remove('hidden');
-    stackText.textContent = 'HDR: fusionando 3 exposiciones…';
-    stackBar.style.width = '65%';
-    const base = grabFullFrame();
-    rawCanvas = document.createElement('canvas');
-    fuseHdrExposures(base, rawCanvas);
-    stackBar.style.width = '100%';
-    await new Promise((r) => setTimeout(r, 120));
+    if (tuning.useHardwareHdrBracketing && !camera.demoMode) {
+      stackText.textContent = 'HDR Real Hardware: capturando 3 exposiciones…';
+      const bracket = await camera.captureHardwareHdrBracket(grabFullFrame, state.ev, (step, tot) => {
+        stackBar.style.width = `${(step / tot) * 85}%`;
+      });
+      if (bracket) {
+        rawCanvas = document.createElement('canvas');
+        fuseRealHdrFrames(bracket, rawCanvas);
+        stackBar.style.width = '100%';
+      }
+    }
+    if (!rawCanvas) {
+      stackText.textContent = 'HDR Inteligente: fusionando 3 exposiciones…';
+      stackBar.style.width = '65%';
+      let base = null;
+      if (tuning.useNativeTakePhoto) {
+        const bmp = await camera.takeNativePhoto();
+        if (bmp) {
+          base = cropSourceToCanvas(bmp);
+          bmp.close();
+        }
+      }
+      if (!base) base = grabFullFrame();
+      rawCanvas = document.createElement('canvas');
+      fuseHdrExposures(base, rawCanvas);
+      stackBar.style.width = '100%';
+    }
+    await new Promise((r) => setTimeout(r, 100));
     stackBox.classList.add('hidden');
   } else {
-    rawCanvas = grabFullFrame();
+    // Prefer native full-sensor ImageCapture.takePhoto() when phone supports it!
+    if (tuning.useNativeTakePhoto) {
+      const bmp = await camera.takeNativePhoto();
+      if (bmp) {
+        rawCanvas = cropSourceToCanvas(bmp);
+        bmp.close();
+      }
+    }
+    if (!rawCanvas) rawCanvas = grabFullFrame();
   }
 
   // Shutter visual flash
@@ -553,7 +604,7 @@ async function capturePhoto() {
 
 // --- ESTUDIO PRO ---
 function buildWorkingCopy(fullCanvas) {
-  const maxW = 960;
+  const maxW = deviceReport?.tuning?.studioWorkMaxPx || 960;
   const scale = Math.min(1, maxW / Math.max(fullCanvas.width, fullCanvas.height));
   studio.workCanvas.width = Math.round(fullCanvas.width * scale);
   studio.workCanvas.height = Math.round(fullCanvas.height * scale);
@@ -965,6 +1016,22 @@ function wireEvents() {
     showToast(`Relación de aspecto: ${ASPECT_CYCLE[state.aspectIdx]}`);
   });
 
+  $('btn-device').addEventListener('click', () => {
+    renderDeviceDialog();
+    $('device-dialog').showModal();
+  });
+  $('btn-device-close').addEventListener('click', () => $('device-dialog').close());
+
+  document.querySelectorAll('#dev-tier-bar .ratio-chip').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      profiler.setOverrideTier(btn.dataset.tier);
+      document.querySelectorAll('#dev-tier-bar .ratio-chip').forEach((b) => b.classList.toggle('active', b === btn));
+      await refreshDeviceProfile(false);
+      renderDeviceDialog();
+      showToast(`Perfil de rendimiento: ${deviceReport.tierLabel}`);
+    });
+  });
+
   $('btn-help').addEventListener('click', () => $('help-dialog').showModal());
   $('btn-help-close').addEventListener('click', () => $('help-dialog').close());
 
@@ -1301,13 +1368,63 @@ function wireEvents() {
   });
 }
 
+// --- Device Resources Diagnostics & Auto-Tuning ---
+async function refreshDeviceProfile(notify = false) {
+  deviceReport = await profiler.evaluate(camera.track, camera.capabilities);
+  $('device-tier-badge').textContent = `⚙ ${deviceReport.tierLabel}`;
+  if (notify) {
+    const hdrTxt = deviceReport.sensor.hasHardwareHDR ? 'HDR real' : 'HDR IA';
+    const photoTxt = deviceReport.tuning.useNativeTakePhoto ? 'Foto nativa' : `${deviceReport.tuning.idealVideoH}p`;
+    showToast(`Celular ${deviceReport.tierLabel} (${deviceReport.score}/100) • ${photoTxt} • ${hdrTxt}`, 3000);
+  }
+  return deviceReport;
+}
+
+function renderDeviceDialog() {
+  if (!deviceReport) return;
+  const r = deviceReport;
+  $('dev-score-line').textContent = `Perfil ${r.tierLabel} • Puntuación ${r.score}/100`;
+
+  const hwCells = [
+    ['CPU', `${r.hardware.cores} núcleos`],
+    ['Memoria RAM', r.hardware.ramGB ? `${r.hardware.ramGB} GB` : 'Protegida (iOS)'],
+    ['Velocidad imagen', `${r.hardware.benchMs} ms`],
+    ['GPU', r.hardware.gpu.webgl2 ? 'WebGL2 Activo' : 'Canvas 2D'],
+    ['Pantalla', `${r.hardware.screen} (${r.hardware.dpr}x)`],
+    ['Batería / Lentes', `${r.hardware.battery.level}% • ${r.hardware.lenses.total} cam.`]
+  ];
+  $('dev-hw-grid').innerHTML = hwCells
+    .map(([k, v]) => `<div class="dev-cell"><span>${k}</span><b>${v}</b></div>`)
+    .join('');
+
+  const s = r.sensor;
+  const sensorCells = [
+    ['Resolución máx.', `${s.maxSensorW}×${s.maxSensorH} (${s.megapixels}MP)`, true],
+    ['Foto nativa sensor', s.hasImageCapture ? 'ImageCapture HD' : 'Frame optimizado', s.hasImageCapture],
+    ['HDR 3 exposiciones', s.hasHardwareHDR ? 'Hardware real EV' : 'Fusión digital', s.hasHardwareHDR],
+    ['Zoom', s.hasOpticalZoom ? `Sensor hasta ${s.maxZoom}x` : 'Digital 5x', s.hasOpticalZoom],
+    ['Enfoque / ISO / WB', `${s.hasManualFocus ? 'MF' : 'AF'} • ${s.hasISO ? 'ISO' : 'Auto'} • ${s.hasManualWB ? 'WB' : 'Auto'}`, s.hasManualFocus || s.hasISO],
+    ['Apilado Nocturno', `${r.tuning.nightStackFrames} tomas • Ráfaga ${r.tuning.burstFrames}`, true]
+  ];
+  $('dev-sensor-grid').innerHTML = sensorCells
+    .map(([k, v, ok]) => `<div class="dev-cell"><span>${k}</span><b class="${ok ? 'ok' : 'sim'}">${v}</b></div>`)
+    .join('');
+
+  $('dev-tuning-summary').textContent = r.tuning.summary;
+}
+
 // --- Boot & Splash ---
 async function initCamera() {
   try {
-    await camera.start();
+    // 1. Evaluar recursos del celular PRIMERO para elegir resolución óptima
+    const preReport = await profiler.evaluate(null, {});
+    await camera.start(camera.facingMode, preReport.tuning.idealVideoW, preReport.tuning.idealVideoH);
     $('camera-fallback').classList.add('hidden');
+    // 2. Re-evaluar con las capacidades reales del sensor recién abierto
+    await refreshDeviceProfile(true);
     applyCameraHardware();
   } catch (err) {
+    await refreshDeviceProfile(false);
     $('fallback-title').textContent = 'Cámara no disponible aún';
     $('fallback-msg').textContent =
       err?.message ||
