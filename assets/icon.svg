@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#05070c"/>
+      <stop offset="55%" stop-color="#081a2c"/>
+      <stop offset="100%" stop-color="#0d3b52"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5de0ff"/>
+      <stop offset="60%" stop-color="#22b8ff"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <radialGradient id="core" cx="40%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#a5f3fc"/>
+      <stop offset="45%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#040b18"/>
+    </radialGradient>
+  </defs>
+  <!-- Full bleed background for maskable safe-zone (80% inner content) -->
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Outer orbital ring (kept inside 80% safe zone for maskable) -->
+  <ellipse cx="256" cy="256" rx="184" ry="58" fill="none" stroke="url(#cyan)" stroke-width="10" stroke-linecap="round" opacity="0.82" transform="rotate(-24 256 256)"/>
+  <!-- Lens outer barrel -->
+  <circle cx="256" cy="256" r="118" fill="#07101f" stroke="url(#cyan)" stroke-width="20"/>
+  <!-- Inner optical ring -->
+  <circle cx="256" cy="256" r="72" fill="#050914" stroke="#5de0ff" stroke-width="8" opacity="0.9"/>
+  <!-- Aperture glass core -->
+  <circle cx="256" cy="256" r="36" fill="url(#core)"/>
+  <!-- Subtle glass highlight -->
+  <circle cx="238" cy="236" r="11" fill="#ffffff" opacity="0.65"/>
+  <!-- 4-point star flare -->
+  <path d="M368 118 L377 146 L405 155 L377 164 L368 192 L359 164 L331 155 L359 146 Z" fill="#ffffff"/>
+</svg>

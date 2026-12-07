@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#05070c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Spacecam Pro" />
+  <meta name="description" content="Spacecam Pro: cámara profesional móvil con detección inteligente del entorno, presets por focal, filtros cinematográficos y Estudio Pro." />
+  <title>Spacecam Pro — Cámara Profesional Móvil</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- Splash Screen -->
+  <div id="splash" class="splash" aria-hidden="true">
+    <img src="./assets/icon.svg" alt="Spacecam Pro" class="splash-icon" width="96" height="96" />
+    <span class="splash-name">SPACECAM <b>PRO</b></span>
+  </div>
+
+  <div id="app" class="app-shell">
+    <!-- 1. Top Bar -->
+    <header class="top-bar">
+      <div class="brand-pill">
+        <img src="./assets/icon.svg" alt="Spacecam Pro" class="brand-icon" width="24" height="24" />
+        <span class="brand-name">SPACECAM</span>
+        <span class="brand-tag">PRO</span>
+      </div>
+
+      <div class="top-actions" role="toolbar" aria-label="Controles rápidos de cámara">
+        <button id="btn-flash" class="icon-btn" aria-label="Flash o antorcha" title="Flash / Antorcha">⚡</button>
+        <button id="btn-hdr" class="icon-btn active" aria-label="HDR inteligente (fusión 3 exposiciones)" title="HDR Inteligente">
+          <span class="btn-text-badge">HDR</span>
+        </button>
+        <button id="btn-peaking" class="icon-btn" aria-label="Asistente de enfoque Focus Peaking" title="Focus Peaking">
+          <span class="btn-text-badge">AF+</span>
+        </button>
+        <button id="btn-zebra" class="icon-btn" aria-label="Zebras de sobreexposición" title="Zebras de sobreexposición">
+          <span class="btn-text-badge">ZEB</span>
+        </button>
+        <button id="btn-grid" class="icon-btn active" aria-label="Cambiar cuadrícula de composición" title="Cuadrícula (Tercios / Áurea / Diagonales)">▦</button>
+        <button id="btn-timer" class="icon-btn" aria-label="Temporizador 0, 3 o 10 segundos" title="Temporizador">
+          <span id="timer-label" class="btn-text-badge">0s</span>
+        </button>
+        <button id="btn-burst" class="icon-btn" aria-label="Modo ráfaga" title="Ráfaga">
+          <span class="btn-text-badge">RÁF</span>
+        </button>
+        <button id="btn-aspect" class="icon-btn" aria-label="Relación de aspecto" title="Formato">
+          <span id="aspect-label" class="btn-text-badge">4:3</span>
+        </button>
+        <label class="icon-btn" aria-label="Importar foto de galería" title="Importar foto">
+          <input id="file-import" type="file" accept="image/*" hidden />
+          <span>⤒</span>
+        </label>
+        <button id="btn-help" class="icon-btn" aria-label="Ayuda y gestos" title="Ayuda">?</button>
+      </div>
+    </header>
+
+    <!-- 2. Viewfinder Stage -->
+    <main class="viewfinder-stage">
+      <div id="viewfinder" class="viewfinder ratio-4-3">
+        <video id="camera-video" playsinline autoplay muted></video>
+        <canvas id="preview-canvas"></canvas>
+        <canvas id="peaking-canvas" class="overlay-canvas hidden"></canvas>
+        <canvas id="zebra-canvas" class="overlay-canvas hidden"></canvas>
+
+        <!-- Composition Grid Overlay (thirds | golden | diagonal) -->
+        <div id="grid-overlay" class="grid-overlay" data-type="thirds">
+          <div class="grid-line v1"></div>
+          <div class="grid-line v2"></div>
+          <div class="grid-line h1"></div>
+          <div class="grid-line h2"></div>
+          <div class="grid-diag d1"></div>
+          <div class="grid-diag d2"></div>
+          <div id="horizon-level" class="horizon-level"></div>
+        </div>
+
+        <!-- Live Telemetry HUD -->
+        <div class="hud-top">
+          <div class="hud-pills">
+            <div id="env-badge" class="hud-pill env-pill">
+              <span class="pill-dot"></span>
+              <span id="env-text">Analizando entorno…</span>
+            </div>
+            <div class="hud-sub-row">
+              <div id="focus-badge" class="hud-pill">
+                <span id="focus-text">AF --%</span>
+              </div>
+              <div id="light-badge" class="hud-pill">
+                <span id="light-text">Luz --</span>
+              </div>
+            </div>
+            <div id="shake-badge" class="hud-pill warn hidden">
+              <span id="shake-text">⚠ Mantén firme el móvil</span>
+            </div>
+          </div>
+
+          <div class="histogram-box" title="Histograma de luminancia en vivo">
+            <canvas id="histogram-canvas" width="96" height="36"></canvas>
+            <span id="kelvin-readout" class="hud-mini-readout">5200K</span>
+          </div>
+        </div>
+
+        <!-- Tap-to-Focus & Long-Press AE/AF Lock Reticle -->
+        <div id="focus-reticle" class="focus-reticle hidden">
+          <div class="reticle-ring">
+            <span class="reticle-corner tl"></span>
+            <span class="reticle-corner tr"></span>
+            <span class="reticle-corner bl"></span>
+            <span class="reticle-corner br"></span>
+            <span class="reticle-dot"></span>
+          </div>
+          <div class="reticle-ev">
+            <span class="ev-sun">☀</span>
+            <input id="reticle-ev-slider" type="range" min="-2" max="2" step="0.1" value="0" aria-label="Compensación de exposición" />
+          </div>
+          <div id="reticle-status" class="reticle-label">AF • LOCK</div>
+        </div>
+
+        <!-- Focal Length / Zoom Bar -->
+        <div class="zoom-bar" role="group" aria-label="Distancia focal y zoom">
+          <button class="zoom-chip" data-zoom="0.5">0.5x</button>
+          <button class="zoom-chip active" data-zoom="1">1x</button>
+          <button class="zoom-chip" data-zoom="1.5">1.5x</button>
+          <button class="zoom-chip" data-zoom="2">2x</button>
+          <button class="zoom-chip" data-zoom="3">3x</button>
+          <button class="zoom-chip" data-zoom="5">5x</button>
+        </div>
+
+        <!-- Countdown, Shutter Flash, Multi-Frame Stacking Progress -->
+        <div id="countdown-overlay" class="countdown-overlay hidden">
+          <span id="countdown-number">3</span>
+        </div>
+        <div id="shutter-flash" class="shutter-flash"></div>
+        <div id="stack-progress" class="stack-progress hidden">
+          <span id="stack-text">Combinando fotos…</span>
+          <div class="stack-track"><i id="stack-bar"></i></div>
+        </div>
+
+        <!-- Camera Fallback -->
+        <div id="camera-fallback" class="camera-fallback hidden">
+          <div class="fallback-card">
+            <img src="./assets/icon.svg" alt="Spacecam Pro" width="64" height="64" />
+            <h2 id="fallback-title">Acceso a la cámara</h2>
+            <p id="fallback-msg">Permite el acceso a la cámara (requiere HTTPS en móvil), prueba el Modo Demo o sube una foto para mejorarla en Estudio Pro.</p>
+            <div class="fallback-actions">
+              <button id="btn-retry-camera" class="primary-btn">Activar cámara</button>
+              <button id="btn-demo-mode" class="secondary-btn">Modo Demo en vivo</button>
+              <label class="secondary-btn">
+                Subir foto de galería
+                <input id="file-import-fallback" type="file" accept="image/*" hidden />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Smart Advisor Strip -->
+      <section class="advisor-strip" aria-label="Recomendaciones para este entorno">
+        <div class="advisor-header">
+          <span class="advisor-title">✦ Asistente Pro del entorno</span>
+          <button id="btn-auto-pro" class="auto-pro-btn active" aria-pressed="true">Auto Pro</button>
+        </div>
+        <div id="suggestions-list" class="suggestions-list"></div>
+        <p id="advice-text" class="advice-text"></p>
+      </section>
+    </main>
+
+    <!-- 3. Bottom Controls Dock -->
+    <footer class="controls-dock">
+      <!-- Filters Drawer -->
+      <div id="drawer-filters" class="control-drawer hidden">
+        <div class="drawer-header">
+          <span class="drawer-title">Filtros Cinematográficos (★ recomendados)</span>
+          <div class="intensity-control">
+            <span>Intensidad</span>
+            <input id="filter-intensity" type="range" min="0" max="100" value="85" aria-label="Intensidad del filtro" />
+            <span id="filter-intensity-val">85%</span>
+          </div>
+        </div>
+        <div id="filter-cats" class="filter-cats" role="tablist">
+          <button class="cat-chip active" data-cat="all">Todos</button>
+          <button class="cat-chip" data-cat="natural">Naturales</button>
+          <button class="cat-chip" data-cat="cine">Cine</button>
+          <button class="cat-chip" data-cat="pelicula">Película</button>
+          <button class="cat-chip" data-cat="bn">B/N</button>
+          <button class="cat-chip" data-cat="entorno">Entorno</button>
+        </div>
+        <div id="filters-strip" class="filters-strip"></div>
+      </div>
+
+      <!-- Pro Manual Controls Drawer -->
+      <div id="drawer-pro" class="control-drawer hidden">
+        <div class="drawer-header">
+          <span class="drawer-title">Controles Manuales Pro</span>
+          <button id="btn-reset-pro" class="text-btn">Restablecer Auto</button>
+        </div>
+        <div class="pro-grid">
+          <div class="pro-param">
+            <div class="param-head"><label for="param-focus">Enfoque manual</label><span id="val-focus" class="param-val">AF Auto</span></div>
+            <input id="param-focus" data-param="focus" type="range" min="0" max="100" value="0" />
+          </div>
+          <div class="pro-param">
+            <div class="param-head"><label for="param-ev">Exposición (EV)</label><span id="val-ev" class="param-val">0.0</span></div>
+            <input id="param-ev" data-param="ev" type="range" min="-2" max="2" step="0.1" value="0" />
+          </div>
+          <div class="pro-param">
+            <div class="param-head"><label for="param-iso">ISO</label><span id="val-iso" class="param-val">AUTO</span></div>
+            <input id="param-iso" data-param="iso" type="range" min="0" max="3200" step="100" value="0" />
+          </div>
+          <div class="pro-param">
+            <div class="param-head"><label for="param-wb">Balance blancos (K)</label><span id="val-wb" class="param-val">Auto</span></div>
+            <input id="param-wb" data-param="wb" type="range" min="2800" max="7500" step="100" value="5200" />
+            <div class="wb-presets">
+              <button type="button" data-k="3200" title="Incandescente">💡</button>
+              <button type="button" data-k="4200" title="Fluorescente">Fluo</button>
+              <button type="button" data-k="5200" title="Luz día">☀</button>
+              <button type="button" data-k="6500" title="Nublado">☁</button>
+              <button type="button" data-k="7500" title="Sombra">Somb</button>
+            </div>
+          </div>
+          <div class="pro-param">
+            <div class="param-head"><label for="param-tint">Tinte</label><span id="val-tint" class="param-val">0</span></div>
+            <input id="param-tint" data-param="tint" type="range" min="-30" max="30" value="0" />
+          </div>
+          <div class="pro-param">
+            <div class="param-head"><label for="param-shadows">Sombras / HDR</label><span id="val-shadows" class="param-val">0</span></div>
+            <input id="param-shadows" data-param="shadows" type="range" min="-50" max="100" step="5" value="0" />
+          </div>
+          <div class="pro-param">
+            <div class="param-head"><label for="param-highlights">Altas luces</label><span id="val-highlights" class="param-val">0</span></div>
+            <input id="param-highlights" data-param="highlights" type="range" min="-80" max="40" step="5" value="0" />
+          </div>
+          <div class="pro-param">
+            <div class="param-head"><label for="param-sharpness">Nitidez Pro</label><span id="val-sharpness" class="param-val">25%</span></div>
+            <input id="param-sharpness" data-param="sharpness" type="range" min="0" max="100" step="5" value="25" />
+          </div>
+          <div class="pro-param">
+            <div class="param-head"><label for="param-clarity">Claridad</label><span id="val-clarity" class="param-val">15%</span></div>
+            <input id="param-clarity" data-param="clarity" type="range" min="0" max="100" step="5" value="15" />
+          </div>
+          <div class="pro-param">
+            <div class="param-head"><label for="param-bokeh">Bokeh fondo</label><span id="val-bokeh" class="param-val">0%</span></div>
+            <input id="param-bokeh" data-param="bokeh" type="range" min="0" max="100" step="5" value="0" />
+          </div>
+          <div class="pro-param">
+            <div class="param-head"><label for="param-vignette">Viñeta</label><span id="val-vignette" class="param-val">12%</span></div>
+            <input id="param-vignette" data-param="vignette" type="range" min="0" max="80" step="5" value="12" />
+          </div>
+          <div class="pro-param">
+            <div class="param-head"><label for="param-grain">Grano película</label><span id="val-grain" class="param-val">0%</span></div>
+            <input id="param-grain" data-param="grain" type="range" min="0" max="60" step="5" value="0" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Environment Mode Selector -->
+      <nav id="photo-modes" class="photo-modes" aria-label="Tipo de foto y entorno">
+        <button class="mode-pill active" data-mode="portrait">Retrato</button>
+        <button class="mode-pill" data-mode="landscape">Paisaje</button>
+        <button class="mode-pill" data-mode="night">Nocturna</button>
+        <button class="mode-pill" data-mode="food">Comida</button>
+        <button class="mode-pill" data-mode="product">Producto</button>
+        <button class="mode-pill" data-mode="street">Urbano</button>
+        <button class="mode-pill" data-mode="macro">Macro</button>
+        <button class="mode-pill" data-mode="backlight">Contraluz</button>
+        <button class="mode-pill" data-mode="golden">Hora dorada</button>
+        <button class="mode-pill" data-mode="document">Documento</button>
+        <button class="mode-pill" data-mode="pets">Mascotas</button>
+        <button class="mode-pill" data-mode="sports">Acción</button>
+      </nav>
+
+      <!-- Shutter Row -->
+      <div class="shutter-row">
+        <button id="btn-gallery" class="thumb-btn" aria-label="Abrir última foto en Estudio Pro">
+          <img id="last-thumb" alt="Última foto capturada" class="hidden" />
+          <span id="thumb-placeholder" class="thumb-placeholder">🖼️</span>
+        </button>
+        <button id="btn-toggle-pro" class="dock-btn" aria-label="Controles manuales Pro">
+          <span class="dock-icon">ISO</span>
+          <span class="dock-label">Pro</span>
+        </button>
+        <button id="btn-shutter" class="shutter-btn" aria-label="Tomar foto">
+          <span class="shutter-inner"></span>
+        </button>
+        <button id="btn-toggle-filters" class="dock-btn" aria-label="Filtros profesionales">
+          <span class="dock-icon">◈</span>
+          <span class="dock-label">Filtros</span>
+        </button>
+        <button id="btn-switch-cam" class="dock-btn" aria-label="Cambiar cámara frontal o trasera">
+          <span class="dock-icon">⟲</span>
+          <span class="dock-label">Girar</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 4. ESTUDIO PRO (Post-Capture Editor) -->
+  <div id="studio-modal" class="studio-modal hidden" role="dialog" aria-modal="true" aria-label="Estudio de mejora profesional">
+    <header class="studio-header">
+      <button id="btn-studio-close" class="text-btn">← Cámara</button>
+      <div class="studio-title-group">
+        <h2>Estudio Pro</h2>
+        <span id="studio-meta" class="studio-meta">Entorno detectado</span>
+      </div>
+      <div class="studio-export-group">
+        <select id="export-format" class="format-select" aria-label="Formato de exportación">
+          <option value="jpeg" selected>JPG 95%</option>
+          <option value="png">PNG</option>
+        </select>
+        <button id="btn-studio-share" class="secondary-btn small" aria-label="Compartir foto" title="Compartir">↗</button>
+        <button id="btn-studio-save" class="primary-btn small">Guardar</button>
+      </div>
+    </header>
+
+    <!-- Before / After Comparison -->
+    <div class="studio-preview-wrap">
+      <div id="compare-container" class="compare-container">
+        <canvas id="studio-after-canvas" class="studio-canvas"></canvas>
+        <div id="compare-before-clip" class="compare-before-clip">
+          <canvas id="studio-before-canvas" class="studio-canvas"></canvas>
+        </div>
+        <div id="compare-divider" class="compare-divider">
+          <div class="compare-handle">⇄</div>
+        </div>
+        <span class="compare-tag before-tag">Original</span>
+        <span class="compare-tag after-tag">Spacecam Pro</span>
+      </div>
+    </div>
+
+    <div class="studio-controls">
+      <div class="studio-quick-bar">
+        <button id="btn-studio-undo" class="secondary-btn small" aria-label="Deshacer" title="Deshacer">↶</button>
+        <button id="btn-studio-redo" class="secondary-btn small" aria-label="Rehacer" title="Rehacer">↷</button>
+        <button id="btn-studio-auto" class="auto-pro-btn">✦ Mejora Automática Pro</button>
+        <button id="btn-studio-reset" class="secondary-btn small">Original</button>
+      </div>
+
+      <div class="studio-tabs" role="tablist">
+        <button class="studio-tab active" data-tab="adjust">Ajustes</button>
+        <button class="studio-tab" data-tab="filters">Filtros</button>
+        <button class="studio-tab" data-tab="optics">Óptica</button>
+        <button class="studio-tab" data-tab="crop">Recorte</button>
+        <button class="studio-tab" data-tab="recipes">Recetas</button>
+      </div>
+
+      <!-- Tab: Light & Color Adjustments -->
+      <div id="studio-tab-adjust" class="studio-tab-panel">
+        <div class="studio-sliders">
+          <label class="slider-row"><span>Exposición</span><input id="st-ev" data-st="ev" type="range" min="-1.5" max="1.5" step="0.05" value="0" /><em id="st-ev-v">0.0</em></label>
+          <label class="slider-row"><span>Contraste</span><input id="st-contrast" data-st="contrast" type="range" min="-40" max="60" step="2" value="0" /><em id="st-contrast-v">0</em></label>
+          <label class="slider-row"><span>Sombras</span><input id="st-shadows" data-st="shadows" type="range" min="-40" max="80" step="2" value="0" /><em id="st-shadows-v">0</em></label>
+          <label class="slider-row"><span>Altas luces</span><input id="st-highlights" data-st="highlights" type="range" min="-80" max="40" step="2" value="0" /><em id="st-highlights-v">0</em></label>
+          <label class="slider-row"><span>Blancos</span><input id="st-whites" data-st="whites" type="range" min="-50" max="50" step="2" value="0" /><em id="st-whites-v">0</em></label>
+          <label class="slider-row"><span>Negros</span><input id="st-blacks" data-st="blacks" type="range" min="-50" max="50" step="2" value="0" /><em id="st-blacks-v">0</em></label>
+          <label class="slider-row"><span>Saturación</span><input id="st-saturation" data-st="saturation" type="range" min="-100" max="60" step="2" value="0" /><em id="st-saturation-v">0</em></label>
+          <label class="slider-row"><span>Vibrance</span><input id="st-vibrance" data-st="vibrance" type="range" min="-50" max="80" step="2" value="0" /><em id="st-vibrance-v">0</em></label>
+          <label class="slider-row"><span>Temperatura</span><input id="st-warmth" data-st="warmth" type="range" min="-40" max="40" step="2" value="0" /><em id="st-warmth-v">0</em></label>
+          <label class="slider-row"><span>Tinte</span><input id="st-tint" data-st="tint" type="range" min="-30" max="30" step="2" value="0" /><em id="st-tint-v">0</em></label>
+        </div>
+      </div>
+
+      <!-- Tab: Filters -->
+      <div id="studio-tab-filters" class="studio-tab-panel hidden">
+        <div id="studio-filters-strip" class="filters-strip"></div>
+        <label class="slider-row" style="margin-top:8px">
+          <span>Intensidad</span>
+          <input id="st-filter-int" type="range" min="0" max="100" value="85" />
+          <em id="st-filter-int-v">85%</em>
+        </label>
+      </div>
+
+      <!-- Tab: Optics -->
+      <div id="studio-tab-optics" class="studio-tab-panel hidden">
+        <div class="studio-sliders">
+          <label class="slider-row"><span>Nitidez fina</span><input id="st-sharpness" data-st="sharpness" type="range" min="0" max="100" step="5" value="25" /><em id="st-sharpness-v">25%</em></label>
+          <label class="slider-row"><span>Claridad</span><input id="st-clarity" data-st="clarity" type="range" min="0" max="100" step="5" value="15" /><em id="st-clarity-v">15%</em></label>
+          <label class="slider-row"><span>Reducir ruido</span><input id="st-denoise" data-st="denoise" type="range" min="0" max="100" step="5" value="0" /><em id="st-denoise-v">0%</em></label>
+          <label class="slider-row"><span>Viñeta</span><input id="st-vignette" data-st="vignette" type="range" min="0" max="80" step="5" value="10" /><em id="st-vignette-v">10%</em></label>
+          <label class="slider-row"><span>Bokeh fondo</span><input id="st-bokeh" data-st="bokeh" type="range" min="0" max="100" step="5" value="0" /><em id="st-bokeh-v">0%</em></label>
+          <label class="slider-row"><span>Grano película</span><input id="st-grain" data-st="grain" type="range" min="0" max="60" step="5" value="0" /><em id="st-grain-v">0%</em></label>
+        </div>
+      </div>
+
+      <!-- Tab: Crop, Straighten & Perspective -->
+      <div id="studio-tab-crop" class="studio-tab-panel hidden">
+        <div class="crop-ratios" id="crop-ratios">
+          <button class="ratio-chip active" data-ratio="free">Libre</button>
+          <button class="ratio-chip" data-ratio="4:3">4:3</button>
+          <button class="ratio-chip" data-ratio="16:9">16:9</button>
+          <button class="ratio-chip" data-ratio="1:1">1:1</button>
+          <button class="ratio-chip" data-ratio="3:4">3:4</button>
+          <button class="ratio-chip" data-ratio="9:16">9:16</button>
+        </div>
+        <div class="studio-sliders">
+          <label class="slider-row"><span>Enderezar</span><input id="st-rotate" data-st="rotate" type="range" min="-15" max="15" step="0.5" value="0" /><em id="st-rotate-v">0°</em></label>
+          <label class="slider-row"><span>Perspectiva V</span><input id="st-persp-v" data-st="perspV" type="range" min="-30" max="30" value="0" /><em id="st-persp-v-v">0</em></label>
+          <label class="slider-row"><span>Perspectiva H</span><input id="st-persp-h" data-st="perspH" type="range" min="-30" max="30" value="0" /><em id="st-persp-h-v">0</em></label>
+        </div>
+        <div class="studio-quick-bar" style="margin-top:6px">
+          <button id="btn-fix-cast" class="secondary-btn small">Quitar dominante color</button>
+          <button id="btn-apply-crop" class="primary-btn small">Aplicar recorte</button>
+        </div>
+      </div>
+
+      <!-- Tab: Recipes, Versions & Batch -->
+      <div id="studio-tab-recipes" class="studio-tab-panel hidden">
+        <div class="studio-quick-bar">
+          <button id="btn-recipe-save" class="primary-btn small">Guardar receta</button>
+          <button id="btn-version-snap" class="secondary-btn small">+ Versión</button>
+          <button id="btn-batch" class="secondary-btn small">Lote (varias fotos)</button>
+          <input id="batch-files" type="file" accept="image/*" multiple hidden />
+        </div>
+        <div id="recipes-list" class="recipes-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Dialog -->
+  <dialog id="help-dialog" class="help-dialog">
+    <div class="help-head">
+      <img src="./assets/icon.svg" alt="" width="36" height="36" />
+      <h3>Spacecam Pro</h3>
+    </div>
+    <ul>
+      <li><b>Tocar visor:</b> enfoca en ese punto y ajusta exposición con el deslizador lateral.</li>
+      <li><b>Mantener pulsado:</b> bloquea AE/AF en el sujeto.</li>
+      <li><b>Pellizcar / deslizar:</b> pellizca para zoom (0.5x–5x) y desliza horizontalmente para cambiar de modo.</li>
+      <li><b>Auto Pro:</b> adapta focal, luz, color y filtros al entorno detectado en vivo.</li>
+      <li><b>Nocturna y Contraluz:</b> mantén firme el móvil para fusionar múltiples tomas.</li>
+    </ul>
+    <button id="btn-help-close" class="primary-btn" style="width:100%">Entendido</button>
+  </dialog>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
